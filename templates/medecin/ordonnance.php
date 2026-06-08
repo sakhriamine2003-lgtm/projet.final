@@ -2,7 +2,6 @@
 require_once __DIR__ . '/../../config/database.php';
 
 requireRole('Doctor');
-
 $id_medcin = currentDoctorId();
 $id_rdv = (int)($_GET['id'] ?? 0);
 
