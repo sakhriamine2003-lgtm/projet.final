@@ -4,7 +4,9 @@
 -- =====================================================
 
 CREATE DATABASE IF NOT EXISTS medflow CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE medflow;
+USE medflow ;
+
+drop  DATABASE medflow ;
 
 -- =========================
 -- TABLE ROLE

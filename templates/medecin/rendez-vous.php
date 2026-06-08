@@ -9,8 +9,8 @@ $stmt = $pdo->prepare("
     SELECT rendezvous.*, user.nom AS patient_nom, user.email,
            disponibilite.date_debut, disponibilite.date_fin
     FROM rendezvous
-    JOIN patient       ON patient.id_patient      = rendezvous.patient_id
-    JOIN user          ON user.id                  = patient.user_id
+    JOIN patient  ON patient.id_patient      = rendezvous.patient_id
+    JOIN user ON user.id                  = patient.user_id
     JOIN disponibilite ON disponibilite.id         = rendezvous.disponibilite_id
     WHERE disponibilite.id_medcin = ?
     ORDER BY disponibilite.date_debut ASC
@@ -56,11 +56,11 @@ $badges = [
                 <a href="?id=<?= $r['id'] ?>"
                    class="flex items-center justify-between border rounded-xl px-4 py-3 transition <?= $active ?>">
                     <div>
-                        <p class="font-medium text-slate-800"><?= htmlspecialchars($r['patient_nom']) ?></p>
-                        <p class="text-xs text-slate-400"><?= htmlspecialchars($r['date_debut']) ?></p>
+                        <p class="font-medium text-slate-800"><?= ($r['patient_nom']) ?></p>
+                        <p class="text-xs text-slate-400"><?= ($r['date_debut']) ?></p>
                     </div>
                     <span class="text-xs px-2 py-1 rounded-full font-medium <?= $badges[$r['statut']] ?? 'bg-gray-100 text-gray-600' ?>">
-                        <?= htmlspecialchars($r['statut']) ?>
+                        <?= ($r['statut']) ?>
                     </span>
                 </a>
             <?php endforeach; ?>

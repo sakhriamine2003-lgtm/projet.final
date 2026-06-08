@@ -1,49 +1,61 @@
 <?php
 require_once __DIR__ . '/../../config/database.php';
-requireRole('Doctor'); // ← sécurité RBAC
+requireRole('Doctor');
 
-$id_medcin = currentDoctorId(); // ← depuis la session, plus de valeur codée en dur
+$id_medcin = currentDoctorId();
 
-// Totaux
 $stmt = $pdo->prepare("
-    SELECT COUNT(*) AS total
-    FROM rendezvous
+    SELECT COUNT(*) as total
+    FROM rendezvous 
     JOIN disponibilite ON rendezvous.disponibilite_id = disponibilite.id
     WHERE disponibilite.id_medcin = ?
 ");
 $stmt->execute([$id_medcin]);
-$rdv_total = $stmt->fetch()['total'];
+$rdv_today = $stmt->fetch()['total'];
 
-foreach (['en_attente', 'confirme', 'annule'] as $statut) {
-    $stmt = $pdo->prepare("
-        SELECT COUNT(*) AS total
-        FROM rendezvous
-        JOIN disponibilite ON rendezvous.disponibilite_id = disponibilite.id
-        WHERE disponibilite.id_medcin = ? AND rendezvous.statut = ?
-    ");
-    $stmt->execute([$id_medcin, $statut]);
-    $$statut = $stmt->fetch()['total'];
-}
-
-// Liste des rendez-vous
 $stmt = $pdo->prepare("
-    SELECT rendezvous.*, user.nom, user.email,
-           disponibilite.date_debut, disponibilite.date_fin
-    FROM rendezvous
-    JOIN patient       ON rendezvous.patient_id      = patient.id_patient
-    JOIN user          ON patient.user_id             = user.id
+    SELECT COUNT(*) as total
+    FROM rendezvous 
     JOIN disponibilite ON rendezvous.disponibilite_id = disponibilite.id
-    WHERE disponibilite.id_medcin = ?
-    ORDER BY disponibilite.date_debut DESC
+    WHERE disponibilite.id_medcin = ? AND rendezvous.statut = 'en_attente'
 ");
 $stmt->execute([$id_medcin]);
-$rdvs = $stmt->fetchAll();
+$en_attente = $stmt->fetch()['total'];
 
-$badges = [
+$stmt = $pdo->prepare("
+    SELECT COUNT(*) as total
+    FROM rendezvous 
+    JOIN disponibilite ON rendezvous.disponibilite_id = disponibilite.id
+    WHERE disponibilite.id_medcin = ? AND rendezvous.statut = 'confirme'
+");
+$stmt->execute([$id_medcin]);
+$confirme = $stmt->fetch()['total'];
+
+$stmt = $pdo->prepare("
+    SELECT COUNT(*) as total
+    FROM rendezvous 
+    JOIN disponibilite ON rendezvous.disponibilite_id = disponibilite.id
+    WHERE disponibilite.id_medcin = ? AND rendezvous.statut = 'annule'
+");
+$stmt->execute([$id_medcin]);
+$annule = $stmt->fetch()['total'];
+
+$stmt = $pdo->prepare("
+ SELECT * FROM rendezvous 
+JOIN patient  ON rendezvous.patient_id = patient.id_patient
+JOIN user  ON patient.user_id = user.id
+JOIN disponibilite  ON rendezvous.disponibilite_id = disponibilite.id
+WHERE disponibilite.id_medcin = ?
+
+");
+$stmt->execute([$id_medcin]);
+$rdv = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+$arr = [
     'en_attente' => ['cls' => 'bg-yellow-100 text-yellow-700', 'label' => 'En attente'],
-    'confirme'   => ['cls' => 'bg-green-100  text-green-700',  'label' => 'Confirmé'],
-    'annule'     => ['cls' => 'bg-red-100    text-red-600',    'label' => 'Annulé'],
-    'termine'    => ['cls' => 'bg-slate-100  text-slate-600',  'label' => 'Terminé'],
+    'confirme'   => ['cls' => 'bg-green-100 text-green-700',  'label' => 'Confirmé'],
+    'annule'     => ['cls' => 'bg-red-100 text-red-600',      'label' => 'Annulé'],
+    'termine'    => ['cls' => 'bg-slate-100 text-slate-600',  'label' => 'Terminé'],
 ];
 ?>
 <!DOCTYPE html>
@@ -65,9 +77,9 @@ $badges = [
             <p class="text-slate-500 text-sm mt-1">Bonjour, <?= htmlspecialchars($_SESSION['nom']) ?></p>
         </div>
         <div class="flex gap-3">
-            <a href="planning.php"     class="bg-blue-600  text-white px-4 py-2 rounded-lg hover:bg-blue-700  transition text-sm">Planning</a>
-            <a href="rendez-vous.php"  class="bg-slate-600 text-white px-4 py-2 rounded-lg hover:bg-slate-700 transition text-sm">Rendez-vous</a>
-            <a href="../auth/logout.php" class="bg-red-100 text-red-600 px-4 py-2 rounded-lg hover:bg-red-200 transition text-sm">Déconnexion</a>
+            <a href="planning.php"       class="bg-blue-600  text-white px-4 py-2 rounded-lg hover:bg-blue-700  transition text-sm">Planning</a>
+            <a href="rendez-vous.php"    class="bg-slate-600 text-white px-4 py-2 rounded-lg hover:bg-slate-700 transition text-sm">Rendez-vous</a>
+            <a href="../auth/logout.php" class="bg-red-100   text-red-600 px-4 py-2 rounded-lg hover:bg-red-200 transition text-sm">Déconnexion</a>
         </div>
     </div>
 
@@ -75,7 +87,7 @@ $badges = [
     <div class="grid grid-cols-2 md:grid-cols-4 gap-6 mb-10">
         <div class="bg-white p-6 rounded-xl shadow-sm border-l-4 border-blue-500">
             <p class="text-sm text-slate-500 mb-1">Total RDV</p>
-            <h2 class="text-4xl font-bold text-blue-600"><?= $rdv_total ?></h2>
+            <h2 class="text-4xl font-bold text-blue-600"><?= $rdv_today ?></h2>
         </div>
         <div class="bg-white p-6 rounded-xl shadow-sm border-l-4 border-yellow-400">
             <p class="text-sm text-slate-500 mb-1">En attente</p>
@@ -104,42 +116,38 @@ $badges = [
                     <th class="text-left p-3">Actions</th>
                 </tr>
             </thead>
-            <tbody>
-            <?php foreach ($rdvs as $r): ?>
-                <tr class="border-b hover:bg-slate-50 transition">
-                    <td class="p-3"><?= htmlspecialchars($r['date_debut']) ?></td>
-                    <td class="p-3"><?= htmlspecialchars($r['date_fin']) ?></td>
-                    <td class="p-3 font-medium"><?= htmlspecialchars($r['nom']) ?></td>
-                    <td class="p-3">
-                        <?php $b = $badges[$r['statut']] ?? ['cls'=>'bg-gray-100 text-gray-600','label'=>$r['statut']]; ?>
-                        <span class="px-2 py-1 rounded-full text-xs font-medium <?= $b['cls'] ?>">
-                            <?= $b['label'] ?>
-                        </span>
-                    </td>
-                    <td class="p-3 flex gap-2">
-                        <?php if ($r['statut'] === 'en_attente'): ?>
-                            <a href="valider-rdv.php?id=<?= $r['id'] ?>&action=confirme"
-                               class="bg-green-500 text-white px-2 py-1 rounded text-xs hover:bg-green-600">
-                                Valider
-                            </a>
-                            <a href="valider-rdv.php?id=<?= $r['id'] ?>&action=annule"
-                               class="bg-red-500 text-white px-2 py-1 rounded text-xs hover:bg-red-600">
-                                Annuler
-                            </a>
-                        <?php endif; ?>
-                        <?php if ($r['statut'] === 'confirme'): ?>
-                            <a href="valider-rdv.php?id=<?= $r['id'] ?>&action=termine"
-                               class="bg-slate-500 text-white px-2 py-1 rounded text-xs hover:bg-slate-600">
-                                Terminer
-                            </a>
-                            <a href="ordonnance.php?id=<?= $r['id'] ?>"
-                               class="bg-blue-500 text-white px-2 py-1 rounded text-xs hover:bg-blue-600">
-                                Ordonnance
-                            </a>
-                        <?php endif; ?>
-                    </td>
-                </tr>
-            <?php endforeach; ?>
+            <tbody class="divide-y divide-slate-100">
+                <?php if (empty($rdv)): ?>
+                    <tr>
+                        <td colspan="5" class="text-center p-6 text-slate-400">Aucun rendez-vous trouvé.</td>
+                    </tr>
+                <?php else: ?>
+                    <?php foreach ($rdv as $r):
+                        $statut = $r['statut'] ?? 'en_attente';
+                        $meta   = $arr[$statut] ?? ['cls' => 'bg-slate-100 text-slate-600', 'label' => $statut];
+                    ?>
+                    <tr class="hover:bg-slate-50 transition">
+                        <td class="p-3"><?= htmlspecialchars($r['date_debut']) ?></td>
+                        <td class="p-3"><?= htmlspecialchars($r['date_fin']) ?></td>
+                        <td class="p-3"><?= htmlspecialchars($r['nom']) ?></td>
+                        <td class="p-3">
+                            <span class="px-2 py-1 rounded-full text-xs font-medium <?= $meta['cls'] ?>">
+                                <?= $meta['label'] ?>
+                            </span>
+                        </td>
+                        <td class="p-3">
+                            <?php if ($r['statut'] === 'confirme'): ?>
+                                <a href="ordonnance.php?id=<?= (int)$r['id'] ?>"
+                                   class="bg-blue-500 text-white px-2 py-1 rounded text-xs hover:bg-blue-600 transition">
+                                    Ordonnance
+                                </a>
+                            <?php else: ?>
+                                <span class="text-slate-300 text-xs">—</span>
+                            <?php endif; ?>
+                        </td>
+                    </tr>
+                    <?php endforeach; ?>
+                <?php endif; ?>
             </tbody>
         </table>
     </div>
